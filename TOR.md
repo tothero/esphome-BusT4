@@ -33,7 +33,7 @@ Bewusst nur Bedienung und Status:
 - WLAN-Signal, ESPHome-Version
 - Diagnose (seit 2026-12-13, nach 16 h Ausfall, den erst Abziehen des Sticks behob): „Laufzeit“ und „Grund letzter
   Neustart“ (ESPHome `debug`). Nach einem Ausfall: `Power on` = Spannung war weg (Kontakt, Versorgung), `Brownout` =
-  Versorgung eingebrochen, `Task watchdog`/`Interrupt watchdog` = Software hing, `software via esp_restart` = OTA oder
+  Versorgung eingebrochen, `Task watchdog`/`Interrupt watchdog` = Software hing, `Reboot request from …` (ab ESPHome 2026.11, vorher `software via esp_restart`) = OTA oder
   Neustart durch ESPHome selbst (z. B. 15 min ohne WLAN/API).
 
 Nicht enthalten sind die Konfigurationsschalter aus `example.yaml` (Auto-Close, Photo-Close, Always-Close, Standby, Peak-Mode, Pre-Flash), der Gate-Lock und das Raw-Command-Feld. Diese senden SET-Befehle an die Steuerung; die Template-Schalter könnten das beim Booten auch ungewollt tun. Die Parameter der Steuerung bleiben so unverändert.
