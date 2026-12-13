@@ -14,7 +14,7 @@ Konfiguration: [`tor.yaml`](tor.yaml). Allgemeine Doku der Komponente: [README.m
   Eigener Fix darüber (noch nicht upstream): Die RBS600 (Firmware `RBS600-00200200b`) sendet während der Fahrt alle 5 s
   `…04.40.<Richtung>.<PosHi>.<PosLo>.FF.FF` mit Richtung 0x00 auf / 0x01 zu und der Position in Prozent (nicht Encoder).
   Als normales STA gelesen sprang die Anzeige auf ein Drittel und beim Zufahren kurz auf „offen“ (0x01 = STA_STOPPED);
-  `3e24f7a` liest diese Variante getrennt (Mitschnitt und Testfahrt 2026-12-13).
+  `3e24f7a` liest diese Variante getrennt (Mitschnitt und Testfahrt 2026-12-13). Upstream gemeldet: [#55](https://github.com/makstech/esphome-BusT4/issues/55).
 - `main`: unverändert wie Upstream (`makstech/esphome-BusT4`), damit sich Upstream per Fast-Forward holen lässt.
 
 Upstream aktualisieren:
