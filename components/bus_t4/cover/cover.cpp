@@ -413,6 +413,31 @@ void BusT4Cover::parse_dep_packet(const T4Packet &packet) {
 
   // Check for STA (status during movement) packets. Robus sends them without the 0x80 bit (0x40),
   // the same way it answers RUN.
+  // RBS600 (firmware RBS600-00200200b) broadcasts a different 0x40 frame every 5 s while moving:
+  // 8-byte payload `40.<dir>.<posHi>.<posLo>.FF.FF`, where <dir> is 0x00 opening / 0x01 closing and
+  // the position is in percent (0-100), not encoder counts. Read as a regular STA it showed the gate
+  // at a third of its real position and, with 0x01 = STA_STOPPED, as idle ("open") mid-close.
+  if (command == (STA - 0x80) && !is_walky_ && packet.size >= 15 &&
+      packet.data[DEP_DATA_OFFSET + 3] == 0xFF && packet.data[DEP_DATA_OFFSET + 4] == 0xFF) {
+    uint8_t dir = packet.data[DEP_DATA_OFFSET];
+    uint16_t pct = (packet.data[DEP_DATA_OFFSET + 1] << 8) | packet.data[DEP_DATA_OFFSET + 2];
+    ESP_LOGD(TAG, "STA percent packet: dir=0x%02X, pos=%d%%", dir, pct);
+    if (pct > 100) return;
+    if (dir == 0x00) {
+      current_operation = cover::COVER_OPERATION_OPENING;
+    } else if (dir == 0x01) {
+      current_operation = cover::COVER_OPERATION_CLOSING;
+    }
+    end_confirmed_ = false;
+    if ((pos_max_from_cu_ || pos_max_learned_ || encoder_max_ > 0) && pos_max_ > pos_min_) {
+      update_position(pos_min_ + static_cast<uint16_t>((pos_max_ - pos_min_) * pct / 100));
+    } else {
+      this->position = pct / 100.0f;
+    }
+    publish_state_if_changed();
+    return;
+  }
+
   if (command == STA || command == (STA - 0x80)) {
     uint8_t status = packet.data[DEP_DATA_OFFSET];
     uint16_t pos = 0;
