@@ -1,6 +1,7 @@
 #include "cover.h"
 #include "esphome/core/log.h"
 #include "esphome/core/helpers.h"
+#include "../hex_dump.h"
 #include <cmath>
 #include <string>
 #include <algorithm>
@@ -50,6 +51,12 @@ void BusT4Cover::loop() {
     }
   }
 
+  if (current_operation == cover::COVER_OPERATION_IDLE) {
+    moving_since_ = 0;
+  } else if (moving_since_ == 0) {
+    moving_since_ = now;
+  }
+
   // Periodic status refresh every 15 seconds
   // This helps recover from missed packets and keeps state in sync
   if (init_ok_ && (now - last_status_refresh_ > 15000)) {
@@ -63,6 +70,10 @@ void BusT4Cover::loop() {
       if (has_encoder_ && !is_robus_) {
         request_position();
       }
+    } else if (now - moving_since_ > std::max(open_duration_, close_duration_) * 3 / 2 + 5000) {
+      // The end of a movement is a single event; if it was missed, only a status query ends it
+      ESP_LOGW(TAG, "Movement overdue (%us), checking status", (unsigned) ((now - moving_since_) / 1000));
+      request_status();
     }
   }
 
@@ -294,6 +305,7 @@ void BusT4Cover::parse_dep_packet(const T4Packet &packet) {
       case STA_OPENING_ALT:  // Alternate code used by Road 400 and others
         ESP_LOGI(TAG, "Gate opening");
         if (current_operation != cover::COVER_OPERATION_OPENING) {
+          cancel_learning();
           movement_start_time_ = millis();
           position_at_start_ = this->position;
           // Start learning if opening from fully closed
@@ -308,6 +320,7 @@ void BusT4Cover::parse_dep_packet(const T4Packet &packet) {
       case STA_CLOSING_ALT:  // Alternate code used by Road 400 and others
         ESP_LOGI(TAG, "Gate closing");
         if (current_operation != cover::COVER_OPERATION_CLOSING) {
+          cancel_learning();
           movement_start_time_ = millis();
           position_at_start_ = this->position;
           // Start learning if closing from fully open
@@ -327,7 +340,7 @@ void BusT4Cover::parse_dep_packet(const T4Packet &packet) {
         }
         cancel_learning();  // Cancel any other learning
         current_operation = cover::COVER_OPERATION_IDLE;
-        this->position = cover::COVER_OPEN;
+        set_confirmed_end(cover::COVER_OPEN);
         target_position_ = -1.0f;
         movement_start_time_ = 0;
         break;
@@ -340,7 +353,7 @@ void BusT4Cover::parse_dep_packet(const T4Packet &packet) {
         }
         cancel_learning();  // Cancel any other learning
         current_operation = cover::COVER_OPERATION_IDLE;
-        this->position = cover::COVER_CLOSED;
+        set_confirmed_end(cover::COVER_CLOSED);
         target_position_ = -1.0f;
         movement_start_time_ = 0;
         break;
@@ -393,6 +406,8 @@ void BusT4Cover::parse_dep_packet(const T4Packet &packet) {
         break;
     }
 
+    if (status != STA_OPENED && status != STA_CLOSED)
+      end_confirmed_ = false;
     publish_state_if_changed();
   }
 
@@ -428,16 +443,18 @@ void BusT4Cover::parse_dep_packet(const T4Packet &packet) {
         break;
       case STA_OPENED:
         current_operation = cover::COVER_OPERATION_IDLE;
-        this->position = cover::COVER_OPEN;
+        set_confirmed_end(cover::COVER_OPEN);
         break;
       case STA_CLOSED:
         current_operation = cover::COVER_OPERATION_IDLE;
-        this->position = cover::COVER_CLOSED;
+        set_confirmed_end(cover::COVER_CLOSED);
         break;
       case STA_STOPPED:
         current_operation = cover::COVER_OPERATION_IDLE;
         break;
     }
+    if (status != STA_OPENED && status != STA_CLOSED)
+      end_confirmed_ = false;
 
     if (pos > 0) {
       update_position(pos);
@@ -471,7 +488,7 @@ void BusT4Cover::parse_dmp_packet(const T4Packet &packet) {
 
   if (payload_len > 0 && packet.size >= DATA_OFFSET + payload_len) {
     ESP_LOGV(TAG, "DMP payload (%d): %s", payload_len,
-             format_hex_pretty(packet.data + DATA_OFFSET, payload_len).c_str());
+             hex_dump(packet.data + DATA_OFFSET, payload_len).c_str());
   }
 
   // Check for errors
@@ -564,14 +581,14 @@ void BusT4Cover::parse_dmp_packet(const T4Packet &packet) {
         case STA_OPENED:
           learn_open_position();
           current_operation = cover::COVER_OPERATION_IDLE;
-          this->position = cover::COVER_OPEN;
+          set_confirmed_end(cover::COVER_OPEN);
           if (awaiting_confirmation_) {
             ESP_LOGI(TAG, "Confirmed: gate is fully open");
           }
           break;
         case STA_CLOSED:
           current_operation = cover::COVER_OPERATION_IDLE;
-          this->position = cover::COVER_CLOSED;
+          set_confirmed_end(cover::COVER_CLOSED);
           if (awaiting_confirmation_) {
             ESP_LOGI(TAG, "Confirmed: gate is fully closed");
           }
@@ -592,6 +609,13 @@ void BusT4Cover::parse_dmp_packet(const T4Packet &packet) {
             ESP_LOGW(TAG, "Gate stopped at unknown position (estimated %.0f%%)", this->position * 100);
           }
           break;
+      }
+      if (gate_status != STA_OPENED && gate_status != STA_CLOSED)
+        end_confirmed_ = false;
+      if (current_operation == cover::COVER_OPERATION_IDLE) {
+        cancel_learning();
+        target_position_ = -1.0f;
+        movement_start_time_ = 0;
       }
       awaiting_confirmation_ = false;
       publish_state_if_changed();
@@ -671,6 +695,7 @@ void BusT4Cover::parse_dmp_packet(const T4Packet &packet) {
           case 0x01:
             ESP_LOGI(TAG, "Limit switch: CLOSED");
             this->position = cover::COVER_CLOSED;
+            end_confirmed_ = false;
             current_operation = cover::COVER_OPERATION_IDLE;
             if (awaiting_confirmation_) {
               ESP_LOGI(TAG, "Confirmed by limit switch: gate is fully closed");
@@ -681,6 +706,7 @@ void BusT4Cover::parse_dmp_packet(const T4Packet &packet) {
           case 0x02:
             ESP_LOGI(TAG, "Limit switch: OPEN");
             this->position = cover::COVER_OPEN;
+            end_confirmed_ = false;
             current_operation = cover::COVER_OPERATION_IDLE;
             if (awaiting_confirmation_) {
               ESP_LOGI(TAG, "Confirmed by limit switch: gate is fully open");
@@ -1014,6 +1040,10 @@ void BusT4Cover::publish_state_if_changed() {
 
 void BusT4Cover::start_learning_open() {
   if (!auto_learn_timing_) return;
+  if (!end_confirmed_) {
+    ESP_LOGD(TAG, "Not learning open duration: start position not confirmed by the controller");
+    return;
+  }
 
   ESP_LOGI(TAG, "Starting to learn open duration (gate opening from closed)");
   learning_open_ = true;
@@ -1023,6 +1053,10 @@ void BusT4Cover::start_learning_open() {
 
 void BusT4Cover::start_learning_close() {
   if (!auto_learn_timing_) return;
+  if (!end_confirmed_) {
+    ESP_LOGD(TAG, "Not learning close duration: start position not confirmed by the controller");
+    return;
+  }
 
   ESP_LOGI(TAG, "Starting to learn close duration (gate closing from open)");
   learning_close_ = true;
@@ -1189,7 +1223,7 @@ void BusT4Cover::send_raw_cmd(const std::string &data) {
 
   if (bytes.empty()) return;
 
-  ESP_LOGI(TAG, "Sending raw command: %s", format_hex_pretty(bytes).c_str());
+  ESP_LOGI(TAG, "Sending raw command: %s", hex_dump(bytes).c_str());
   parent_->write_raw(bytes.data(), bytes.size());
 }
 

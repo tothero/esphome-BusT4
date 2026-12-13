@@ -6,9 +6,11 @@ Konfiguration: [`tor.yaml`](tor.yaml). Allgemeine Doku der Komponente: [README.m
 
 ## Branches
 
-- `tor-sugam` (Standard-Branch): Upstream plus `tor.yaml`, diese Doku und folgende noch nicht gemergte Upstream-PRs:
-  - [#39](https://github.com/makstech/esphome-BusT4/pull/39): Robus sendet Status/Encoder-Position während der Fahrt als `0x40` und bestätigt STOP mit `0x88`; ohne den Fix zählt die Anzeige nach einem Stop bis 100 % weiter und die Position ist nur geschätzt.
-  - Eigener Fix (noch nicht upstream): Der Bus-Task sendet nur, wenn der Empfänger auf ein neues Frame wartet. Blieb er nach einem verlorenen Byte mitten im Frame hängen, gingen keine Befehle und Abfragen mehr raus, bis die Steuerung von selbst sendete (z. B. bei einer Fahrt per Handsender). Jetzt wird ein unvollständiges Frame nach 50 ms Stille verworfen (`RX_FRAME_TIMEOUT_MS`, Log-Warnung „Discarding incomplete frame“).
+- `tor-sugam` (Standard-Branch): Upstream plus `tor.yaml` und diese Doku; Code unter `components/` ist identisch mit Upstream.
+  Stand 2026-12-13: Upstream v1.2.5 gemergt. Darin jetzt enthalten, was vorher nur hier lag:
+  [#39](https://github.com/makstech/esphome-BusT4/pull/39) (Robus: Status/Encoder-Position während der Fahrt als `0x40`,
+  STOP-Bestätigung `0x88`) und [#49](https://github.com/makstech/esphome-BusT4/pull/49) (unvollständiges Frame nach
+  `BUS_IDLE_MS` = 100 ms Stille verwerfen, Log „Discarding incomplete frame“; ersetzt den eigenen Fix `665a52f` mit 50 ms).
 - `main`: unverändert wie Upstream (`makstech/esphome-BusT4`), damit sich Upstream per Fast-Forward holen lässt.
 
 Upstream aktualisieren:
@@ -109,8 +111,9 @@ Alternative: MTU der Netzwerkschnittstelle vorübergehend senken (`sudo networks
 uvx esphome run tor.yaml --device tor.local
 ```
 
-Version wie auf dem Stick halten (Build-Info in HA, Sensor „ESPHome-Version“), z. B. `uvx --from esphome==2026.10.2 esphome …`;
-2026-12-13 so gebaut und per OTA aufgespielt (`--device 192.168.178.193`).
+Gebaut mit einer festen ESPHome-Version (`uvx --from esphome==2026.11.3 esphome …`, seit 2026-12-13; vorher 2026.10.2,
+weil der Code vor Upstream #45 ab 2026.11 nicht baute). Neue Version erst nach Blick in den ESPHome-Changelog und mit
+Testfahrt. Stick per IP: `--device 192.168.178.193`.
 
 Fallback, falls der Stick das WLAN nicht findet: Er öffnet nach ca. 1 min den Hotspot „Tor Fallback“ (Passwort `fallback_password`) mit Captive-Portal zur Eingabe neuer WLAN-Daten.
 

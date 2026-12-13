@@ -156,6 +156,7 @@ class BusT4Cover : public cover::Cover, public BusT4Device, public Component {
   uint32_t open_duration_{20000};   // Time to fully open (ms) - default 20s
   uint32_t close_duration_{20000};  // Time to fully close (ms) - default 20s
   uint32_t movement_start_time_{0}; // When current movement started
+  uint32_t moving_since_{0};        // When the cover left idle, whichever path moved it
   float position_at_start_{0.0f};   // Position when movement started
 
   // Auto-learning for open/close durations
@@ -163,6 +164,7 @@ class BusT4Cover : public cover::Cover, public BusT4Device, public Component {
   bool learning_open_{false};            // Currently learning open duration
   bool learning_close_{false};           // Currently learning close duration
   uint32_t learning_start_time_{0};      // When learning movement started
+  bool end_confirmed_{false};            // Position is an end the controller reported, not an estimate
   ESPPreferenceObject pref_;             // Preference storage for learned values
 
   // Timing
@@ -182,6 +184,10 @@ class BusT4Cover : public cover::Cover, public BusT4Device, public Component {
   float last_published_pos_{-1.0f};
 
   // Helper methods for learning
+  void set_confirmed_end(float position) {
+    this->position = position;
+    end_confirmed_ = true;
+  }
   void start_learning_open();
   void start_learning_close();
   void finish_learning_open();
