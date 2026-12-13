@@ -39,6 +39,11 @@ wifi:
 
 captive_portal:
 
+# Diagnose nach Ausfall (2026-12-12/13: Stick 16 h weg, erst Abziehen half): Grund des letzten
+# Neustarts zeigt, ob die Spannung weg war (Power on, Brownout) oder die Software hing (Watchdog).
+debug:
+  update_interval: 5min
+
 web_server:
   port: 80
   auth:
@@ -84,6 +89,14 @@ sensor:
     name: "WLAN-Signal"
     update_interval: 60s
 
+  - platform: uptime
+    name: "Laufzeit"
+    update_interval: 5min
+
 text_sensor:
   - platform: version
     name: "ESPHome-Version"
+
+  - platform: debug
+    reset_reason:
+      name: "Grund letzter Neustart"

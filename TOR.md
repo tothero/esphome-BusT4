@@ -29,6 +29,10 @@ Bewusst nur Bedienung und Status:
 - Cover „Tor“: Auf, Zu, Stop, Zustand, Position
 - Taster „Teil-Auf 1“ und „Schritt“
 - WLAN-Signal, ESPHome-Version
+- Diagnose (seit 2026-12-13, nach 16 h Ausfall, den erst Abziehen des Sticks behob): „Laufzeit“ und „Grund letzter
+  Neustart“ (ESPHome `debug`). Nach einem Ausfall: `Power on` = Spannung war weg (Kontakt, Versorgung), `Brownout` =
+  Versorgung eingebrochen, `Task watchdog`/`Interrupt watchdog` = Software hing, `software via esp_restart` = OTA oder
+  Neustart durch ESPHome selbst (z. B. 15 min ohne WLAN/API).
 
 Nicht enthalten sind die Konfigurationsschalter aus `example.yaml` (Auto-Close, Photo-Close, Always-Close, Standby, Peak-Mode, Pre-Flash), der Gate-Lock und das Raw-Command-Feld. Diese senden SET-Befehle an die Steuerung; die Template-Schalter könnten das beim Booten auch ungewollt tun. Die Parameter der Steuerung bleiben so unverändert.
 
@@ -104,6 +108,9 @@ Alternative: MTU der Netzwerkschnittstelle vorübergehend senken (`sudo networks
 ```sh
 uvx esphome run tor.yaml --device tor.local
 ```
+
+Version wie auf dem Stick halten (Build-Info in HA, Sensor „ESPHome-Version“), z. B. `uvx --from esphome==2026.10.2 esphome …`;
+2026-12-13 so gebaut und per OTA aufgespielt (`--device 192.168.178.193`).
 
 Fallback, falls der Stick das WLAN nicht findet: Er öffnet nach ca. 1 min den Hotspot „Tor Fallback“ (Passwort `fallback_password`) mit Captive-Portal zur Eingabe neuer WLAN-Daten.
 
